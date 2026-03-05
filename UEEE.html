@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ERP Esperanza Eterna — Arquitectura v2</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg:#07090f; --surface:#0d1117; --border:rgba(255,255,255,0.07);
+  --text:#e2e8f0; --muted:#64748b; --done:#22c55e; --pending:#f97316; --flow:#38bdf8;
+}
+body { background:var(--bg); font-family:'Space Grotesk',sans-serif; color:var(--text); min-height:100vh; overflow-x:hidden; }
+
+.header { text-align:center; padding:36px 24px 20px; border-bottom:1px solid var(--border); position:relative; }
+.header::before { content:''; position:absolute; top:0; left:50%; transform:translateX(-50%); width:600px; height:1px; background:linear-gradient(90deg,transparent,#38bdf8,transparent); }
+.eyebrow { font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:5px; color:#38bdf8; opacity:.7; margin-bottom:10px; }
+.header h1 { font-size:28px; font-weight:700; background:linear-gradient(135deg,#fff 30%,#38bdf8 70%,#a78bfa 100%); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:6px; }
+.header p { font-size:12px; color:var(--muted); }
+
+.tabs { display:flex; justify-content:center; gap:8px; padding:16px 24px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.tab { padding:7px 18px; border-radius:40px; border:1px solid var(--border); background:transparent; color:var(--muted); font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:500; cursor:pointer; transition:all .2s; }
+.tab:hover { border-color:#38bdf8; color:#38bdf8; }
+.tab.active { background:rgba(56,189,248,.12); border-color:#38bdf8; color:#38bdf8; }
+
+.view { display:none; padding:28px 20px; max-width:1400px; margin:0 auto; }
+.view.active { display:block; }
+
+/* Legend */
+.legend { display:flex; justify-content:center; gap:20px; flex-wrap:wrap; padding:12px 16px; border-bottom:1px solid var(--border); font-size:11px; }
+.legend-item { display:flex; align-items:center; gap:7px; color:var(--muted); }
+.ldot { width:9px; height:9px; border-radius:50%; }
+
+/* Progress */
+.prog-wrap { max-width:500px; margin:20px auto 28px; padding:0 20px; }
+.prog-label { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:6px; }
+.prog-track { height:3px; background:rgba(255,255,255,.07); border-radius:2px; overflow:hidden; }
+.prog-fill { height:100%; border-radius:2px; background:linear-gradient(90deg,#22c55e,#38bdf8); box-shadow:0 0 8px rgba(56,189,248,.4); }
+
+/* Section */
+.section-wrap { border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:4px; transition:border-color .2s; position:relative; }
+.section-wrap:hover { border-color:rgba(255,255,255,.13); }
+.section-title { font-size:11px; font-weight:600; letter-spacing:2px; text-transform:uppercase; margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.sbadge { font-size:9px; padding:2px 8px; border-radius:20px; font-family:'JetBrains Mono',monospace; font-weight:400; letter-spacing:0; }
+
+/* Modules row */
+.mrow { display:flex; justify-content:center; gap:10px; flex-wrap:wrap; }
+.mrow.left { justify-content:flex-start; }
+
+/* Module card */
+.mod { position:relative; border-radius:10px; padding:12px 13px; border:1px solid; cursor:pointer; transition:all .22s cubic-bezier(.4,0,.2,1); min-width:120px; max-width:160px; text-align:center; }
+.mod:hover { transform:translateY(-3px) scale(1.03); z-index:10; }
+.mod.done { background:rgba(34,197,94,.07); border-color:rgba(34,197,94,.35); }
+.mod.pending { background:rgba(249,115,22,.06); border-color:rgba(249,115,22,.22); }
+.mod.core-card { background:rgba(56,189,248,.08); border-color:rgba(56,189,248,.4); }
+.mod.nfc-card { background:rgba(168,85,247,.08); border-color:rgba(168,85,247,.4); }
+.mod.report-card { background:rgba(52,211,153,.06); border-color:rgba(52,211,153,.3); }
+.mod.highlighted { box-shadow:0 0 0 2px var(--hl-c,#38bdf8), 0 6px 24px rgba(0,0,0,.5); transform:translateY(-3px) scale(1.05); z-index:20; }
+.mod.dimmed { opacity:.2; transform:none !important; }
+
+.mod-icon { font-size:18px; margin-bottom:5px; line-height:1; }
+.mod-name { font-size:11px; font-weight:600; line-height:1.3; margin-bottom:3px; }
+.mod-sub { font-size:9px; color:var(--muted); margin-top:2px; line-height:1.3; }
+.mod-status { font-size:9px; font-family:'JetBrains Mono',monospace; display:flex; align-items:center; justify-content:center; gap:4px; margin-top:5px; }
+.sdot { width:5px; height:5px; border-radius:50%; flex-shrink:0; }
+.sdot.done { background:var(--done); box-shadow:0 0 5px var(--done); }
+.sdot.pending { background:var(--pending); }
+
+/* Flow arrows */
+.arrows { display:flex; justify-content:center; gap:28px; padding:10px 0; }
+.arrow { display:flex; flex-direction:column; align-items:center; gap:2px; opacity:.55; transition:opacity .2s; }
+.arrow:hover { opacity:1; }
+.aline { width:1px; height:28px; background:var(--ac,#38bdf8); position:relative; }
+.aline::after { content:''; position:absolute; bottom:-5px; left:50%; transform:translateX(-50%); border-left:4px solid transparent; border-right:4px solid transparent; border-top:6px solid var(--ac,#38bdf8); }
+.alabel { font-size:9px; font-family:'JetBrains Mono',monospace; color:var(--ac,#38bdf8); white-space:nowrap; text-align:center; max-width:120px; line-height:1.3; }
+
+/* Global report banner */
+.report-banner { border:1px solid rgba(52,211,153,.3); border-radius:12px; padding:14px 20px; background:rgba(52,211,153,.04); margin:16px 0; display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+.report-banner-title { font-size:12px; font-weight:700; color:#34d399; }
+.report-badge { font-size:10px; padding:4px 12px; border-radius:20px; background:rgba(52,211,153,.12); border:1px solid rgba(52,211,153,.3); color:#34d399; font-family:'JetBrains Mono',monospace; }
+
+/* NFC highlight zone */
+.nfc-zone { border:1px dashed rgba(168,85,247,.4); border-radius:12px; padding:10px 14px; background:rgba(168,85,247,.03); margin-top:10px; }
+.nfc-zone-title { font-size:9px; letter-spacing:2px; color:rgba(168,85,247,.7); font-family:'JetBrains Mono',monospace; margin-bottom:8px; }
+
+/* Tooltip */
+.tooltip { position:fixed; background:#0d1117; border:1px solid rgba(255,255,255,.15); border-radius:10px; padding:12px 16px; max-width:260px; font-size:12px; line-height:1.6; pointer-events:none; z-index:9999; opacity:0; transition:opacity .15s; box-shadow:0 20px 50px rgba(0,0,0,.8); }
+.tooltip.visible { opacity:1; }
+.tt-title { font-weight:700; margin-bottom:5px; font-size:13px; }
+.tt-desc { color:var(--muted); font-size:11px; }
+.tt-feeds { margin-top:7px; font-size:10px; }
+.tt-feeds span { display:block; color:#38bdf8; }
+
+/* Roadmap */
+.roadmap { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:18px; }
+.phase { border-radius:14px; border:1px solid var(--border); overflow:hidden; transition:border-color .2s,transform .2s; }
+.phase:hover { border-color:rgba(255,255,255,.2); transform:translateY(-2px); }
+.phase-header { padding:16px 18px; display:flex; align-items:center; gap:10px; }
+.phase-num { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; font-weight:700; flex-shrink:0; }
+.phase-name { font-size:13px; font-weight:700; margin-bottom:2px; }
+.phase-time { font-size:10px; color:var(--muted); font-family:'JetBrains Mono',monospace; }
+.phase-body { padding:0 18px 16px; }
+.pitem { display:flex; align-items:flex-start; gap:9px; padding:7px 0; border-bottom:1px solid var(--border); font-size:11px; }
+.pitem:last-child { border-bottom:none; }
+.picon { font-size:13px; flex-shrink:0; margin-top:1px; }
+.ptext { flex:1; line-height:1.5; }
+.pwhy { font-size:9px; color:var(--muted); display:block; margin-top:2px; }
+.pdep { font-size:9px; font-family:'JetBrains Mono',monospace; color:#f97316; background:rgba(249,115,22,.08); padding:2px 7px; border-radius:20px; display:inline-block; margin-top:3px; }
+
+/* Timeline */
+.timeline { display:flex; align-items:center; overflow-x:auto; padding-bottom:8px; }
+.tnode { text-align:center; padding:10px 14px; border:1px solid; border-radius:8px; min-width:100px; }
+.tnode:first-child { border-radius:8px 0 0 8px; }
+.tnode:last-child { border-radius:0 8px 8px 0; border-left:none; }
+.tnode + .tnode { border-left:none; }
+.tbar { width:20px; height:2px; flex-shrink:0; }
+.tlabel { font-size:9px; font-family:'JetBrains Mono',monospace; margin-bottom:3px; }
+.tname { font-size:11px; font-weight:600; }
+.tsub { font-size:9px; color:var(--muted); margin-top:2px; }
+
+@media(max-width:768px){ .mod{min-width:100px;padding:9px 10px;} .mod-name{font-size:10px;} }
+</style>
+</head>
+<body>
+
+<div class="tooltip" id="tooltip">
+  <div class="tt-title" id="tt-title"></div>
+  <div class="tt-desc" id="tt-desc"></div>
+  <div class="tt-feeds" id="tt-feeds"></div>
+</div>
+
+<div class="header">
+  <div class="eyebrow">IGLESIA EVANGÉLICA ESPERANZA ETERNA · ERP INTEGRAL</div>
+  <h1>Arquitectura del Sistema</h1>
+  <p>Cómo se conectan los módulos · Flujo real de datos · Orden de desarrollo</p>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="ldot" style="background:#22c55e;box-shadow:0 0 5px #22c55e"></div>Ya desarrollado</div>
+  <div class="legend-item"><div class="ldot" style="background:#f97316"></div>Pendiente</div>
+  <div class="legend-item"><div class="ldot" style="background:#a855f7"></div>NFC — Conector transversal</div>
+  <div class="legend-item"><div class="ldot" style="background:#34d399"></div>Reportes en todos los módulos</div>
+  <div class="legend-item" style="color:#38bdf8;font-size:11px">👆 Click/hover sobre módulo para ver conexiones</div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('flow',event)">🗺️ Mapa de Conexiones</button>
+  <button class="tab" onclick="switchTab('roadmap',event)">🚀 Orden de Desarrollo</button>
+</div>
+
+<div class="prog-wrap">
+  <div class="prog-label"><span>Progreso actual</span><span style="color:#38bdf8;font-family:'JetBrains Mono',monospace">12 / 75 módulos · 16%</span></div>
+  <div class="prog-track"><div class="prog-fill" style="width:16%"></div></div>
+</div>
+
+
+<!-- ══════════════════════════════════════
+     VISTA 1: MAPA DE CONEXIONES
+══════════════════════════════════════ -->
+<div class="view active" id="view-flow">
+
+  <!-- CAPA 0: QUIÉN USA -->
+  <div class="section-wrap" style="border-color:rgba(148,163,184,.2);margin-bottom:0">
+    <div class="section-title" style="color:#94a3b8">👥 QUIÉN USA EL SISTEMA</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+
+      <!-- CLIENTES -->
+      <div style="border:1px solid rgba(56,189,248,.2);border-radius:10px;padding:12px">
+        <div style="font-size:9px;letter-spacing:3px;color:#38bdf8;font-family:'JetBrains Mono',monospace;margin-bottom:10px">CLIENTES (Portal Público)</div>
+        <div class="mrow left" style="gap:8px">
+          <div class="mod done" style="min-width:105px;max-width:130px;--hl-c:#38bdf8"
+            data-id="u-familia" data-name="Familias & Padres" data-desc="Consultan estado de cuenta, pagan pensiones y ven los datos de sus hijos. Pueden tener múltiples alumnos." data-feeds="→ Pagos Educación · → Alumnos">
+            <div class="mod-icon">👨‍👩‍👧</div><div class="mod-name">Familias / Padres</div><div class="mod-sub">Portal propio</div>
+            <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+          </div>
+          <div class="mod done" style="min-width:105px;max-width:130px;--hl-c:#38bdf8"
+            data-id="u-alumno" data-name="Alumnos" data-desc="Cada alumno tiene su perfil con servicios, contrato, asistencia y tarjeta NFC. Una familia puede tener N alumnos." data-feeds="→ NFC · → Notas · → Asistencia · → Mangayacu">
+            <div class="mod-icon">🎒</div><div class="mod-name">Alumnos</div><div class="mod-sub">Un perfil por alumno</div>
+            <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+          </div>
+          <div class="mod pending" style="min-width:105px;max-width:130px"
+            data-id="u-cliente" data-name="Clientes Externos" data-desc="Personas o grupos que reservan Mangayacu. No son de la iglesia ni del colegio. Pueden obtener tarjeta NFC como clientes." data-feeds="→ Reservas Mangayacu · → NFC">
+            <div class="mod-icon">🧑‍💼</div><div class="mod-name">Clientes Externos</div><div class="mod-sub">Mangayacu / Servicios</div>
+            <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- USUARIOS DEL SISTEMA -->
+      <div style="border:1px solid rgba(167,139,250,.2);border-radius:10px;padding:12px">
+        <div style="font-size:9px;letter-spacing:3px;color:#a78bfa;font-family:'JetBrains Mono',monospace;margin-bottom:10px">USUARIOS DEL SISTEMA (Acceso Admin)</div>
+        <div class="mrow left" style="gap:8px">
+          <div class="mod done" style="min-width:100px;max-width:120px;--hl-c:#a78bfa"
+            data-id="u-admin" data-name="Admin Iglesia" data-desc="Acceso total al sistema. Gestiona finanzas, aprueba pagos, supervisa Mangayacu y configura el sistema." data-feeds="→ Todos los módulos">
+            <div class="mod-icon">🏛️</div><div class="mod-name">Admin Iglesia</div>
+            <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+          </div>
+          <div class="mod pending" style="min-width:100px;max-width:120px"
+            data-id="u-director" data-name="Director Mangayacu" data-desc="Contratista (Ing. Ashqui). Crea cotizaciones, registra grupos y servicios, sube gastos operativos." data-feeds="→ Mangayacu · → Cotizaciones">
+            <div class="mod-icon">🏕️</div><div class="mod-name">Director Mangayacu</div>
+            <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+          </div>
+          <div class="mod pending" style="min-width:100px;max-width:120px"
+            data-id="u-pastor" data-name="Pastor / Líderes" data-desc="Aprueba reservas de ministerios en Mangayacu, consulta reportes pastorales." data-feeds="→ Pastoral · → Mangayacu">
+            <div class="mod-icon">✝️</div><div class="mod-name">Pastor / Líderes</div>
+            <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+          </div>
+          <div class="mod pending" style="min-width:100px;max-width:120px"
+            data-id="u-docente" data-name="Docente" data-desc="Registra asistencia (por NFC o manual), ingresa calificaciones y sube planificaciones." data-feeds="→ Notas · → Asistencia · → NFC">
+            <div class="mod-icon">👩‍🏫</div><div class="mod-name">Docente</div>
+            <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+          </div>
+          <div class="mod pending" style="min-width:100px;max-width:120px"
+            data-id="u-contador" data-name="Contador" data-desc="Gestiona contabilidad, genera declaraciones SRI, presupuestos y estados financieros." data-feeds="→ Contabilidad · → SRI">
+            <div class="mod-icon">📊</div><div class="mod-name">Contador</div>
+            <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrows" style="margin:8px 0">
+    <div class="arrow"><div class="aline" style="--ac:#94a3b8"></div><div class="alabel" style="color:#94a3b8">cada usuario ve solo sus datos</div></div>
+  </div>
+
+  <!-- CAPA 1: NÚCLEO -->
+  <div class="section-wrap" style="border-color:rgba(56,189,248,.4);background:rgba(56,189,248,.03);margin-bottom:0">
+    <div class="section-title" style="color:#38bdf8">
+      ⚙️ NÚCLEO DEL SISTEMA
+      <span class="sbadge" style="background:rgba(56,189,248,.1);color:#38bdf8;border:1px solid rgba(56,189,248,.3)">TODO PASA POR AQUÍ</span>
+    </div>
+    <div class="mrow">
+      <div class="mod done core-card" style="--hl-c:#38bdf8"
+        data-id="c-auth" data-name="Autenticación & Roles" data-desc="Cada usuario entra con su cuenta y ve SOLO lo que le corresponde. Roles: Admin, Familia, Director, Pastor, Docente, Contador." data-feeds="→ Controla acceso a todos los módulos">
+        <div class="mod-icon">🔐</div><div class="mod-name">Autenticación & Roles</div><div class="mod-sub">Quién ve qué</div>
+        <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+      </div>
+      <div class="mod done core-card" style="--hl-c:#38bdf8"
+        data-id="c-multi" data-name="Multi-institución" data-desc="El mismo sistema sirve para el colegio, la iglesia y Mangayacu. Datos separados por institución." data-feeds="→ Educativo · → Pastoral · → Mangayacu">
+        <div class="mod-icon">🏢</div><div class="mod-name">Multi-institución</div><div class="mod-sub">Colegio · Iglesia · Mangayacu</div>
+        <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+      </div>
+      <div class="mod done core-card" style="--hl-c:#38bdf8"
+        data-id="c-notify" data-name="Comunicaciones" data-desc="WhatsApp, Email y SMS desde el sistema. Notificaciones automáticas de pagos, reservas, vencimientos y alertas." data-feeds="→ Familias · → Director · → Pastores · → Clientes">
+        <div class="mod-icon">📡</div><div class="mod-name">Comunicaciones</div><div class="mod-sub">WhatsApp · Email · SMS</div>
+        <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+      </div>
+      <div class="mod pending nfc-card" style="--hl-c:#a855f7"
+        data-id="c-nfc" data-name="🔮 Tarjetas NFC — Conector Universal" data-desc="Tarjeta física por persona (alumno, cliente, miembro). Contiene: nombre, tipo de sangre, alergias, datos de emergencia. Funciones: asistencia escolar, acceso a Mangayacu, acumulación de puntos en restaurante y servicios." data-feeds="→ Alumnos · → Asistencia · → Mangayacu · → POS Restaurante · → Puntos">
+        <div class="mod-icon">💳</div><div class="mod-name">Tarjetas NFC</div><div class="mod-sub">Alumno · Cliente · Miembro</div>
+        <div class="mod-sub" style="color:#a855f7;margin-top:3px">Asistencia · Acceso · Puntos</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrows" style="margin:8px 0">
+    <div class="arrow" style="--ac:#38bdf8"><div class="aline"></div><div class="alabel">datos fluyen hacia módulos</div></div>
+    <div class="arrow" style="--ac:#a855f7"><div class="aline" style="--ac:#a855f7"></div><div class="alabel" style="color:#a855f7">NFC conecta todo</div></div>
+    <div class="arrow" style="--ac:#a78bfa"><div class="aline" style="--ac:#a78bfa"></div><div class="alabel" style="color:#a78bfa">alimentan facturación</div></div>
+  </div>
+
+  <!-- CAPA 2: EDUCATIVO + MANGAYACU -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:4px">
+
+    <!-- EDUCATIVO -->
+    <div class="section-wrap" style="border-color:rgba(96,165,250,.35);margin-bottom:0">
+      <div class="section-title" style="color:#60a5fa">
+        🏫 MÓDULO EDUCATIVO
+        <span class="sbadge" style="background:rgba(96,165,250,.1);color:#60a5fa;border:1px solid rgba(96,165,250,.3)">COLEGIO</span>
+      </div>
+      <div class="mrow left" style="gap:8px">
+        <div class="mod done" style="min-width:110px;max-width:135px;--hl-c:#60a5fa"
+          data-id="e-alumnos" data-name="Alumnos" data-desc="Cada alumno tiene su propio perfil con datos completos. Una familia puede tener N alumnos." data-feeds="→ Servicios (por alumno) · → NFC · → Notas">
+          <div class="mod-icon">🎒</div><div class="mod-name">Alumnos</div><div class="mod-sub">Un perfil por alumno</div>
+          <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+        </div>
+        <div class="mod done" style="min-width:110px;max-width:135px;--hl-c:#60a5fa"
+          data-id="e-familias" data-name="Familias" data-desc="Datos del hogar: padres, dirección, contactos. Una familia agrupa N alumnos. El pago se gestiona a nivel familia." data-feeds="→ Alumnos · → Pagos · → Comunicaciones">
+          <div class="mod-icon">🏠</div><div class="mod-name">Familias</div><div class="mod-sub">Agrupa N alumnos</div>
+          <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+        </div>
+        <div class="mod done" style="min-width:110px;max-width:135px;--hl-c:#60a5fa"
+          data-id="e-servicios" data-name="Servicios & Pensiones" data-desc="Se asigna POR ALUMNO. Cada alumno puede tener diferentes servicios: pensión, transporte, almuerzo, uniforme. No por familia." data-feeds="→ Pagos Educación · → Facturación">
+          <div class="mod-icon">📋</div><div class="mod-name">Servicios & Pensiones</div><div class="mod-sub" style="color:#60a5fa">Por alumno, no por familia</div>
+          <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+        </div>
+        <div class="mod done" style="min-width:110px;max-width:135px;--hl-c:#60a5fa"
+          data-id="e-contratos" data-name="Contratos PSE" data-desc="Se genera POR ALUMNO. Cada alumno tiene su contrato con firma digital del padre/representante. No por familia." data-feeds="→ Firma Digital · → Documentos">
+          <div class="mod-icon">📝</div><div class="mod-name">Contratos PSE</div><div class="mod-sub" style="color:#60a5fa">Por alumno, firma digital</div>
+          <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+        </div>
+        <div class="mod done" style="min-width:110px;max-width:135px;--hl-c:#60a5fa"
+          data-id="e-pagos" data-name="Pagos Educación" data-desc="Registro y validación de pagos de pensiones. La familia puede pagar desde la app. Genera registro para facturación." data-feeds="→ Facturación · → Contabilidad · → Estado de cuenta familia">
+          <div class="mod-icon">💳</div><div class="mod-name">Pagos Educación</div><div class="mod-sub">Portal de pago familiar</div>
+          <div class="mod-status"><div class="sdot done"></div><span style="color:#22c55e">Listo</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px"
+          data-id="e-docentes" data-name="Docentes" data-desc="Perfiles de docentes con materias asignadas, horarios y carga académica." data-feeds="→ Notas · → RRHH Nómina">
+          <div class="mod-icon">👩‍🏫</div><div class="mod-name">Docentes</div><div class="mod-sub">Materias · Horarios</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px"
+          data-id="e-notas" data-name="Notas & Asistencia" data-desc="Docentes registran calificaciones y asistencia. Asistencia puede ser por NFC o manual. Familias ven en su portal." data-feeds="→ Portal Familia · → Reportes · → KPIs">
+          <div class="mod-icon">📚</div><div class="mod-name">Notas & Asistencia</div><div class="mod-sub">NFC o manual</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <!-- NFC zona -->
+        <div class="mod pending nfc-card" style="min-width:110px;max-width:135px;--hl-c:#a855f7"
+          data-id="e-nfc" data-name="Tarjeta NFC del Alumno" data-desc="Cada alumno recibe una tarjeta NFC con: nombre, apellido, tipo de sangre, alergias, contacto de emergencia. Sirve para: pasar asistencia, entrar a Mangayacu y acumular puntos en el restaurante." data-feeds="→ Asistencia · → Mangayacu · → Puntos POS">
+          <div class="mod-icon">💳</div><div class="mod-name">Tarjeta NFC Alumno</div><div class="mod-sub" style="color:#a855f7">ID · Salud · Puntos</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+      </div>
+
+      <!-- Reportes educativo -->
+      <div class="nfc-zone" style="border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.02);margin-top:10px">
+        <div class="nfc-zone-title" style="color:rgba(52,211,153,.7)">📊 REPORTES DEL MÓDULO EDUCATIVO</div>
+        <div class="mrow left" style="gap:8px">
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-xlsx" data-name="Reportes XLSX" data-desc="Exporta cualquier listado: alumnos, pagos, notas, asistencia en formato Excel editable." data-feeds="→ Administrador · → Contador">
+            <div class="mod-icon">📗</div><div class="mod-name">Reportes XLSX</div><div class="mod-sub">Excel editable</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-pdf" data-name="Reportes PDF" data-desc="Estados de cuenta, reportes de pagos y documentos institucionales en PDF listo para imprimir o enviar." data-feeds="→ Familias · → Administrador">
+            <div class="mod-icon">📕</div><div class="mod-name">Reportes PDF</div><div class="mod-sub">Documentos · Estados de cuenta</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-kpis" data-name="KPIs" data-desc="Indicadores clave del módulo educativo: pagos al día, asistencia, rendimiento académico, alumnos activos." data-feeds="→ Admin · → Dashboard">
+            <div class="mod-icon">📘</div><div class="mod-name">KPIs</div><div class="mod-sub">Indicadores clave</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-dashboard-edu" data-name="Dashboard Educativo" data-desc="Un solo dashboard con KPIs del colegio: pagos al día, asistencia, rendimiento académico, alumnos activos." data-feeds="→ Admin · → Director Académico">
+            <div class="mod-icon">📊</div><div class="mod-name">Dashboard Edu</div><div class="mod-sub">KPIs del colegio</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANGAYACU -->
+    <div class="section-wrap" style="border-color:rgba(251,146,60,.35);margin-bottom:0">
+      <div class="section-title" style="color:#fb923c">
+        🏕️ MÓDULO MANGAYACU
+        <span class="sbadge" style="background:rgba(251,146,60,.1);color:#fb923c;border:1px solid rgba(251,146,60,.3)">CAMPAMENTO · RESTAURANTE</span>
+      </div>
+      <div class="mrow left" style="gap:8px">
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-reservas" data-name="Reservas & Cotizaciones" data-desc="El Director Ashqui crea la cotización. La iglesia formaliza y confirma. El cliente paga. Pueden reservar: externos, ministerios, alumnos con NFC." data-feeds="→ Grupos & Servicios · → Ingresos 70/30 · → Facturación">
+          <div class="mod-icon">📅</div><div class="mod-name">Reservas & Cotizaciones</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-grupos" data-name="Grupos & Servicios" data-desc="Registro de qué grupos llegaron, cuántas personas, qué servicios usaron: hospedaje, salón, alimentación." data-feeds="→ Ingresos 70/30 · → POS Restaurante · → Facturación">
+          <div class="mod-icon">👥</div><div class="mod-name">Grupos & Servicios</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-ingresos" data-name="Ingresos & Split 70/30" data-desc="Cuando entra un pago, el sistema separa automáticamente: 70% para el contratista y 30% para la iglesia. Genera aviso a ambos." data-feeds="→ Contabilidad · → Cuentas por Pagar (70%) · → Notificaciones">
+          <div class="mod-icon">💰</div><div class="mod-name">Ingresos 70/30</div><div class="mod-sub">Automático al recibir pago</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-gastos" data-name="Gastos Operativos" data-desc="El Director registra sus gastos: personal, insumos, mantenimiento. Justifica el 70% recibido ante la iglesia." data-feeds="→ Factura Director a Iglesia · → Contabilidad">
+          <div class="mod-icon">🧾</div><div class="mod-name">Gastos Operativos</div><div class="mod-sub">Justifica el 70%</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-ministerios" data-name="Ministerios Internos" data-desc="Un ministerio solicita Mangayacu. El pastor autoriza. La iglesia reserva y cobra igual que a externos (con la aprobación del Pastor Principal)." data-feeds="→ Reservas · → Pastoral · → Pagos">
+          <div class="mod-icon">✝️</div><div class="mod-name">Ministerios Internos</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-reporte" data-name="Reporte Mensual Auto" data-desc="Primer día del mes: el sistema genera automáticamente el informe consolidado para la iglesia y el contratista." data-feeds="→ Comunicaciones · → Dashboard Mangayacu">
+          <div class="mod-icon">📊</div><div class="mod-name">Reporte Mensual</div><div class="mod-sub">Automático día 1</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+
+        <!-- NFC en Mangayacu -->
+        <div class="mod pending nfc-card" style="min-width:110px;max-width:135px;--hl-c:#a855f7"
+          data-id="m-nfc" data-name="NFC en Mangayacu" data-desc="Quien tenga tarjeta NFC (alumno, cliente, miembro) puede: entrar al campamento registrando su tarjeta, acumular puntos en el restaurante y canjearlos en futuras visitas." data-feeds="← NFC · → POS Restaurante · → Puntos">
+          <div class="mod-icon">💳</div><div class="mod-name">Acceso & Puntos NFC</div><div class="mod-sub" style="color:#a855f7">Acceso · Puntos · Historial</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+
+        <!-- PRODUCCIÓN -->
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-produccion" data-name="Producción Restaurante" data-desc="Control del restaurante: recetas, insumos, menús diarios, costo de cada plato. Saber cuánto costó producir cada item." data-feeds="→ POS Restaurante · → Inventario · → Costos">
+          <div class="mod-icon">🍽️</div><div class="mod-name">Producción</div><div class="mod-sub">Recetas · Costos · Menú</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+
+        <!-- POS -->
+        <div class="mod pending" style="min-width:110px;max-width:135px;--hl-c:#fb923c"
+          data-id="m-pos" data-name="POS Restaurante" data-desc="Punto de venta del restaurante. Registra cada venta, acepta efectivo/transferencia/NFC puntos. Cierre de caja diario. Calcula margen por plato." data-feeds="→ Ingresos Mangayacu · → Producción · → NFC Puntos · → Facturación">
+          <div class="mod-icon">🖥️</div><div class="mod-name">POS Restaurante</div><div class="mod-sub">Ventas · Caja · Puntos NFC</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+      </div>
+
+      <!-- Reportes Mangayacu -->
+      <div class="nfc-zone" style="border-color:rgba(52,211,153,.3);background:rgba(52,211,153,.02);margin-top:10px">
+        <div class="nfc-zone-title" style="color:rgba(52,211,153,.7)">📊 REPORTES DEL MÓDULO MANGAYACU</div>
+        <div class="mrow left" style="gap:8px">
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-manga-xlsx" data-name="Reportes XLSX Mangayacu" data-desc="Grupos atendidos, ingresos, distribución 70/30, ventas del restaurante en Excel." data-feeds="→ Admin · → Director">
+            <div class="mod-icon">📗</div><div class="mod-name">Reportes XLSX</div><div class="mod-sub">Ingresos · Grupos</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-manga-pdf" data-name="Reportes PDF Mangayacu" data-desc="Informe mensual en PDF para entregar a la iglesia y al contratista con el detalle de ingresos y distribución." data-feeds="→ Contratista · → Iglesia">
+            <div class="mod-icon">📕</div><div class="mod-name">Reportes PDF</div><div class="mod-sub">Informe mensual</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-manga-kpis" data-name="KPIs Mangayacu" data-desc="KPIs e indicadores clave de Mangayacu: ocupación, ingresos, costos, rentabilidad por servicio." data-feeds="→ Contador · → Auditoría">
+            <div class="mod-icon">📘</div><div class="mod-name">KPIs</div><div class="mod-sub">Indicadores clave</div>
+          </div>
+          <div class="mod report-card" style="min-width:95px;max-width:115px;--hl-c:#34d399"
+            data-id="rep-dashboard-manga" data-name="Dashboard Mangayacu" data-desc="Un solo dashboard: reservas activas, ingresos del mes, distribución 70/30, ventas del restaurante, platos más vendidos." data-feeds="→ Admin · → Director · → Pastor">
+            <div class="mod-icon">📊</div><div class="mod-name">Dashboard Mangayacu</div><div class="mod-sub">KPIs del campamento</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Banner global reportes -->
+  <div class="report-banner">
+    <div>📊</div>
+    <div class="report-banner-title">Todos los módulos incluyen reportes</div>
+    <div class="report-badge">XLSX</div>
+    <div class="report-badge">PDF</div>
+    <div class="report-badge">KPIs</div>
+    <div class="report-badge">DASHBOARD INTERACTIVO</div>
+    <div style="font-size:11px;color:var(--muted);margin-left:4px">Un dashboard por módulo · Exportación con un clic</div>
+  </div>
+
+  <div class="arrows" style="margin:8px 0">
+    <div class="arrow" style="--ac:#a78bfa"><div class="aline" style="--ac:#a78bfa;height:32px"></div><div class="alabel" style="color:#a78bfa">Pagos educación + Ingresos Mangayacu → Facturación</div></div>
+  </div>
+
+  <!-- CAPA 3: FACTURACIÓN -->
+  <div class="section-wrap" style="border-color:rgba(167,139,250,.5);background:rgba(167,139,250,.03);margin-bottom:0">
+    <div class="section-title" style="color:#a78bfa">
+      🧾 FACTURACIÓN ELECTRÓNICA
+      <span class="sbadge" style="background:rgba(167,139,250,.1);color:#a78bfa;border:1px solid rgba(167,139,250,.3)">PUENTE ENTRE MÓDULOS Y CONTABILIDAD</span>
+    </div>
+    <div class="mrow">
+      <div class="mod pending" style="--hl-c:#a78bfa;min-width:155px"
+        data-id="f-fact" data-name="Facturación Electrónica SRI" data-desc="Genera facturas para: (1) Pensiones del colegio a familias, (2) Servicios de Mangayacu a clientes, (3) Factura del Director a la iglesia por el 70% de sus servicios." data-feeds="→ SRI Ecuador · → Contabilidad · → Familias · → Clientes Mangayacu · → Director">
+        <div class="mod-icon">🧾</div><div class="mod-name">Facturación Electrónica</div><div class="mod-sub">Pensiones · Mangayacu · Director → Iglesia</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+      <div class="mod pending" style="--hl-c:#a78bfa;min-width:155px"
+        data-id="f-cxc" data-name="Cuentas por Cobrar" data-desc="Todo lo que el sistema espera recibir: pensiones pendientes, reservas de Mangayacu no pagadas. Genera alertas automáticas." data-feeds="→ Comunicaciones alertas · → Dashboard">
+        <div class="mod-icon">📥</div><div class="mod-name">Cuentas por Cobrar</div><div class="mod-sub">Pensiones · Reservas pendientes</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+      <div class="mod pending" style="--hl-c:#a78bfa;min-width:155px"
+        data-id="f-cxp" data-name="Cuentas por Pagar" data-desc="Lo que la iglesia debe pagar: el 70% al Director de Mangayacu, proveedores, servicios." data-feeds="→ Director Mangayacu (70%) · → Proveedores · → Nómina">
+        <div class="mod-icon">📤</div><div class="mod-name">Cuentas por Pagar</div><div class="mod-sub">70% Director · Proveedores</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="arrows" style="margin:8px 0">
+    <div class="arrow" style="--ac:#34d399"><div class="aline" style="--ac:#34d399;height:28px"></div><div class="alabel" style="color:#34d399">todo registrado en contabilidad</div></div>
+  </div>
+
+  <!-- CAPA 4: CONTABILIDAD + PASTORAL + RRHH -->
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:4px">
+
+    <div class="section-wrap" style="border-color:rgba(52,211,153,.3);margin-bottom:0">
+      <div class="section-title" style="color:#34d399">📒 CONTABILIDAD</div>
+      <div class="mrow left" style="gap:8px">
+        <div class="mod pending" style="min-width:100px;--hl-c:#34d399"
+          data-id="cont-general" data-name="Contabilidad General" data-desc="Plan de cuentas, asientos automáticos desde pagos y facturas. Genera estados financieros completos." data-feeds="← Facturación ← Pagos ← Nómina → Balances → SRI">
+          <div class="mod-icon">📒</div><div class="mod-name">Contabilidad General</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#34d399"
+          data-id="cont-presupuesto" data-name="Presupuestos" data-desc="Presupuesto anual por área. Alertas cuando se excede. Comparativo ejecución vs plan." data-feeds="→ Dashboard · → Alertas">
+          <div class="mod-icon">🎯</div><div class="mod-name">Presupuestos</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#34d399"
+          data-id="cont-sri" data-name="Tributación SRI" data-desc="Genera reportes de IVA, retenciones y anexos automáticamente para declarar al SRI." data-feeds="← Facturación → SRI Ecuador">
+          <div class="mod-icon">🏛️</div><div class="mod-name">Tributación SRI</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-wrap" style="border-color:rgba(244,114,182,.3);margin-bottom:0">
+      <div class="section-title" style="color:#f472b6">💒 PASTORAL</div>
+      <div class="mrow left" style="gap:8px">
+        <div class="mod pending" style="min-width:100px;--hl-c:#f472b6"
+          data-id="pas-miembros" data-name="Miembros" data-desc="Registro de todos los miembros con historial, sacramentos y seguimiento pastoral." data-feeds="→ Diezmos · → Ministerios · → Discipulado">
+          <div class="mod-icon">🙏</div><div class="mod-name">Miembros</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#f472b6"
+          data-id="pas-diezmos" data-name="Diezmos & Ofrendas" data-desc="Registro de aportes con transparencia para miembros. Se integra a contabilidad." data-feeds="→ Contabilidad · → Reportes">
+          <div class="mod-icon">💝</div><div class="mod-name">Diezmos & Ofrendas</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#f472b6"
+          data-id="pas-ministerios" data-name="Ministerios" data-desc="Organización de ministerios y activación del flujo de reserva en Mangayacu." data-feeds="→ Mangayacu reservas · → Eventos">
+          <div class="mod-icon">✝️</div><div class="mod-name">Ministerios</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#f472b6"
+          data-id="pas-discipulado" data-name="Discipulado" data-desc="Rutas de formación espiritual. Líder asignado por miembro con seguimiento." data-feeds="→ Miembros · → Comunicaciones">
+          <div class="mod-icon">📖</div><div class="mod-name">Discipulado</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section-wrap" style="border-color:rgba(250,204,21,.3);margin-bottom:0">
+      <div class="section-title" style="color:#facc15">👥 RRHH & OPERATIVO</div>
+      <div class="mrow left" style="gap:8px">
+        <div class="mod pending" style="min-width:100px;--hl-c:#facc15"
+          data-id="rrhh-asistencia" data-name="Asistencia Personal" data-desc="Control de horarios y asistencia del personal docente y administrativo." data-feeds="→ Nómina">
+          <div class="mod-icon">⏰</div><div class="mod-name">Asistencia Personal</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#facc15"
+          data-id="rrhh-nomina" data-name="Nómina & Beneficios" data-desc="Sueldos, décimos, IESS. Asiento automático en contabilidad." data-feeds="→ Contabilidad · → Portal Empleado">
+          <div class="mod-icon">💼</div><div class="mod-name">Nómina & Beneficios</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#facc15"
+          data-id="rrhh-inventario" data-name="Inventario & Activos" data-desc="Control de bienes en colegio y Mangayacu. Depreciaciones automáticas en contabilidad." data-feeds="→ Contabilidad · → Compras">
+          <div class="mod-icon">📦</div><div class="mod-name">Inventario & Activos</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+        <div class="mod pending" style="min-width:100px;--hl-c:#facc15"
+          data-id="rrhh-compras" data-name="Compras & Proveedores" data-desc="Solicitudes de compra formales, órdenes y pagos a proveedores." data-feeds="→ Inventario · → Cuentas por Pagar">
+          <div class="mod-icon">🛒</div><div class="mod-name">Compras & Proveedores</div>
+          <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SALIDAS -->
+  <div class="arrows" style="margin:8px 0">
+    <div class="arrow" style="--ac:#94a3b8"><div class="aline" style="--ac:#94a3b8;height:24px"></div><div class="alabel" style="color:#94a3b8">resultados finales</div></div>
+  </div>
+  <div class="section-wrap" style="border-color:rgba(148,163,184,.15);background:rgba(148,163,184,.02);margin-bottom:0">
+    <div class="section-title" style="color:#94a3b8">📤 SALIDAS DEL SISTEMA</div>
+    <div class="mrow">
+      <div class="mod pending" style="min-width:140px;--hl-c:#94a3b8" data-id="out-estados" data-name="Estados Financieros" data-desc="Balance General, Estado de Resultados y Flujo de Caja generados automáticamente desde contabilidad." data-feeds="← Contabilidad">
+        <div class="mod-icon">📈</div><div class="mod-name">Estados Financieros</div><div class="mod-sub">Balance · Resultados · Flujo</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+      <div class="mod pending" style="min-width:140px;--hl-c:#94a3b8" data-id="out-informe-manga" data-name="Informe Mangayacu" data-desc="Reporte mensual automático con ingresos, distribución 70/30, grupos atendidos y ventas del restaurante." data-feeds="← Mangayacu → Iglesia → Director">
+        <div class="mod-icon">🏕️</div><div class="mod-name">Informe Mangayacu</div><div class="mod-sub">Mensual automático</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+      <div class="mod pending" style="min-width:140px;--hl-c:#94a3b8" data-id="out-sri" data-name="Declaraciones SRI" data-desc="Formularios listos para presentar al SRI. IVA, retenciones en fuente y anexos. Exporta en el formato exacto requerido." data-feeds="← Facturación ← Contabilidad → SRI">
+        <div class="mod-icon">🏛️</div><div class="mod-name">Declaraciones SRI</div><div class="mod-sub">Listo para presentar</div>
+        <div class="mod-status"><div class="sdot pending"></div><span style="color:#f97316">Pendiente</span></div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- end view-flow -->
+
+
+<!-- ══════════════════════════════════════
+     VISTA 2: ROADMAP
+══════════════════════════════════════ -->
+<div class="view" id="view-roadmap">
+
+  <div style="text-align:center;margin-bottom:28px;max-width:700px;margin-left:auto;margin-right:auto">
+    <p style="font-size:13px;color:var(--muted);line-height:1.8">El orden importa. Primero lo que ya existe. Luego lo urgente por el contrato Mangayacu. Después se expande. <strong style="color:#f97316">Nunca se pone el pantalón antes que el calzón.</strong></p>
+  </div>
+
+  <div class="roadmap">
+
+    <div class="phase" style="border-color:rgba(34,197,94,.3)">
+      <div class="phase-header" style="background:rgba(34,197,94,.07)">
+        <div class="phase-num" style="background:rgba(34,197,94,.2);color:#22c55e">✓</div>
+        <div class="phase-info"><div class="phase-name" style="color:#22c55e">FASE 0 — Ya existe</div><div class="phase-time">AppSheet actual · Base del todo</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">🔐</div><div class="ptext">Autenticación & Roles<span class="pwhy">Sin esto nada funciona seguro</span></div></div>
+        <div class="pitem"><div class="picon">🏢</div><div class="ptext">Multi-institución<span class="pwhy">Colegio + Iglesia + Mangayacu separados</span></div></div>
+        <div class="pitem"><div class="picon">👨‍👩‍👧</div><div class="ptext">Familias & Alumnos<span class="pwhy">Base de datos de estudiantes</span></div></div>
+        <div class="pitem"><div class="picon">📋</div><div class="ptext">Servicios & Pensiones por alumno<span class="pwhy">Qué paga cada quien</span></div></div>
+        <div class="pitem"><div class="picon">💳</div><div class="ptext">Pagos & Cobros<span class="pwhy">Portal de pago para familias</span></div></div>
+        <div class="pitem"><div class="picon">📝</div><div class="ptext">Contratos PSE por alumno con firma digital<span class="pwhy">Legal y archivado</span></div></div>
+        <div class="pitem"><div class="picon">📡</div><div class="ptext">Comunicaciones WhatsApp/Email/SMS<span class="pwhy">Notificaciones automáticas</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(251,146,60,.4)">
+      <div class="phase-header" style="background:rgba(251,146,60,.07)">
+        <div class="phase-num" style="background:rgba(251,146,60,.2);color:#fb923c">1</div>
+        <div class="phase-info"><div class="phase-name" style="color:#fb923c">FASE 1 — Mangayacu core</div><div class="phase-time">⚡ Urgente · Contrato vigente Ene 2026</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">📅</div><div class="ptext">Reservas & Cotizaciones<span class="pwhy">El Director cotiza, la Iglesia formaliza</span></div></div>
+        <div class="pitem"><div class="picon">👥</div><div class="ptext">Grupos & Servicios prestados<span class="pwhy">Registro de quién llegó y qué usó</span><span class="pdep">↳ necesita: Reservas</span></div></div>
+        <div class="pitem"><div class="picon">💰</div><div class="ptext">Ingresos con Split 70/30 automático<span class="pwhy">Al entrar el pago, se separa solo</span><span class="pdep">↳ necesita: Grupos</span></div></div>
+        <div class="pitem"><div class="picon">🧾</div><div class="ptext">Gastos Operativos del Director<span class="pwhy">Justifica el 70% ante la iglesia</span><span class="pdep">↳ necesita: Ingresos</span></div></div>
+        <div class="pitem"><div class="picon">✝️</div><div class="ptext">Ministerios Internos en Mangayacu<span class="pwhy">Mismo flujo que cliente externo</span><span class="pdep">↳ necesita: Reservas + Pastoral</span></div></div>
+        <div class="pitem"><div class="picon">📊</div><div class="ptext">Reporte mensual automático<span class="pwhy">Día 1 del mes, se genera solo</span><span class="pdep">↳ necesita: Ingresos + Gastos</span></div></div>
+        <div class="pitem"><div class="picon">📗</div><div class="ptext">Reportes XLSX · PDF · KPIs<span class="pwhy">Con un clic, exporta todo</span></div></div>
+        <div class="pitem"><div class="picon">📊</div><div class="ptext">Dashboard Mangayacu<span class="pwhy">KPIs en tiempo real del campamento</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(251,146,60,.3)">
+      <div class="phase-header" style="background:rgba(251,146,60,.05)">
+        <div class="phase-num" style="background:rgba(251,146,60,.15);color:#fb923c">2</div>
+        <div class="phase-info"><div class="phase-name" style="color:#fb923c">FASE 2 — Mangayacu restaurante</div><div class="phase-time">Extiende Fase 1 · NFC incluido</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">🍽️</div><div class="ptext">Producción Restaurante<span class="pwhy">Recetas, insumos, costo por plato</span><span class="pdep">↳ necesita: Inventario básico</span></div></div>
+        <div class="pitem"><div class="picon">🖥️</div><div class="ptext">POS Restaurante<span class="pwhy">Venta rápida, caja, cierre diario</span><span class="pdep">↳ necesita: Producción</span></div></div>
+        <div class="pitem"><div class="picon">💳</div><div class="ptext">Tarjetas NFC — Acceso & Puntos<span class="pwhy">Alumno/cliente entra y acumula puntos</span><span class="pdep">↳ necesita: POS + Alumnos</span></div></div>
+        <div class="pitem"><div class="picon">📊</div><div class="ptext">Dashboard actualizado con restaurante<span class="pwhy">Ventas POS + reservas + 70/30</span><span class="pdep">↳ necesita: POS + Fase 1</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(167,139,250,.4)">
+      <div class="phase-header" style="background:rgba(167,139,250,.07)">
+        <div class="phase-num" style="background:rgba(167,139,250,.2);color:#a78bfa">3</div>
+        <div class="phase-info"><div class="phase-name" style="color:#a78bfa">FASE 3 — Facturación SRI</div><div class="phase-time">Se activa cuando Fases 1 y 2 estén listas</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">🧾</div><div class="ptext">Facturación electrónica SRI<span class="pwhy">Para pensiones + Mangayacu + Director</span></div></div>
+        <div class="pitem"><div class="picon">📥</div><div class="ptext">Cuentas por Cobrar<span class="pwhy">Todo lo pendiente con alertas automáticas</span><span class="pdep">↳ necesita: Facturación</span></div></div>
+        <div class="pitem"><div class="picon">📤</div><div class="ptext">Cuentas por Pagar<span class="pwhy">El 70% al Director y proveedores</span><span class="pdep">↳ necesita: Facturación</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(96,165,250,.35)">
+      <div class="phase-header" style="background:rgba(96,165,250,.07)">
+        <div class="phase-num" style="background:rgba(96,165,250,.2);color:#60a5fa">4</div>
+        <div class="phase-info"><div class="phase-name" style="color:#60a5fa">FASE 4 — Educativo completo</div><div class="phase-time">Expande la base ya construida</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">👩‍🏫</div><div class="ptext">Gestión de Docentes<span class="pwhy">Perfiles, materias, horarios</span><span class="pdep">↳ necesita: Alumnos</span></div></div>
+        <div class="pitem"><div class="picon">📚</div><div class="ptext">Notas & Asistencia (NFC o manual)<span class="pwhy">Docentes registran, familias consultan</span><span class="pdep">↳ necesita: Docentes + NFC</span></div></div>
+        <div class="pitem"><div class="picon">💳</div><div class="ptext">Tarjeta NFC del Alumno<span class="pwhy">ID + datos salud + asistencia + Mangayacu</span><span class="pdep">↳ necesita: Alumnos + Notas</span></div></div>
+        <div class="pitem"><div class="picon">🎓</div><div class="ptext">Libretas & Certificados PDF<span class="pwhy">Generación automática por alumno</span><span class="pdep">↳ necesita: Notas</span></div></div>
+        <div class="pitem"><div class="picon">📗</div><div class="ptext">Reportes XLSX · PDF · KPIs · Dashboard<span class="pwhy">Cumplimiento MEC y reportes internos</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(244,114,182,.35)">
+      <div class="phase-header" style="background:rgba(244,114,182,.07)">
+        <div class="phase-num" style="background:rgba(244,114,182,.2);color:#f472b6">5</div>
+        <div class="phase-info"><div class="phase-name" style="color:#f472b6">FASE 5 — Pastoral</div><div class="phase-time">Iglesia como institución digital</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">🙏</div><div class="ptext">Registro de Miembros<span class="pwhy">Base de la congregación</span></div></div>
+        <div class="pitem"><div class="picon">💝</div><div class="ptext">Diezmos & Ofrendas<span class="pwhy">Con transparencia y trazabilidad</span><span class="pdep">↳ necesita: Miembros + Contabilidad</span></div></div>
+        <div class="pitem"><div class="picon">✝️</div><div class="ptext">Ministerios & Voluntariado<span class="pwhy">Equipos organizados dentro del sistema</span><span class="pdep">↳ necesita: Miembros</span></div></div>
+        <div class="pitem"><div class="picon">📖</div><div class="ptext">Discipulado<span class="pwhy">Seguimiento espiritual individual</span><span class="pdep">↳ necesita: Ministerios</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(52,211,153,.35)">
+      <div class="phase-header" style="background:rgba(52,211,153,.07)">
+        <div class="phase-num" style="background:rgba(52,211,153,.2);color:#34d399">6</div>
+        <div class="phase-info"><div class="phase-name" style="color:#34d399">FASE 6 — Contabilidad & SRI</div><div class="phase-time">Con datos reales de Fases 1–4</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">📒</div><div class="ptext">Contabilidad General<span class="pwhy">Plan de cuentas, asientos automáticos</span><span class="pdep">↳ necesita: Facturación + Pagos</span></div></div>
+        <div class="pitem"><div class="picon">🎯</div><div class="ptext">Presupuestos por área<span class="pwhy">Control y alertas de gasto</span><span class="pdep">↳ necesita: Contabilidad</span></div></div>
+        <div class="pitem"><div class="picon">🏛️</div><div class="ptext">Declaraciones SRI<span class="pwhy">Listo para presentar al SRI</span><span class="pdep">↳ necesita: Contabilidad + Facturación</span></div></div>
+        <div class="pitem"><div class="picon">📈</div><div class="ptext">Estados Financieros<span class="pwhy">Balance, resultados, flujo de caja</span><span class="pdep">↳ necesita: Contabilidad</span></div></div>
+      </div>
+    </div>
+
+    <div class="phase" style="border-color:rgba(250,204,21,.35)">
+      <div class="phase-header" style="background:rgba(250,204,21,.07)">
+        <div class="phase-num" style="background:rgba(250,204,21,.2);color:#facc15">7</div>
+        <div class="phase-info"><div class="phase-name" style="color:#facc15">FASE 7 — RRHH & Operativo</div><div class="phase-time">Cuando el sistema esté estabilizado</div></div>
+      </div>
+      <div class="phase-body">
+        <div class="pitem"><div class="picon">⏰</div><div class="ptext">Asistencia de Personal<span class="pwhy">Docentes, admin y Mangayacu</span></div></div>
+        <div class="pitem"><div class="picon">💼</div><div class="ptext">Nómina, Décimos & IESS<span class="pwhy">Cálculo automático + asiento contable</span><span class="pdep">↳ necesita: Asistencia + Contabilidad</span></div></div>
+        <div class="pitem"><div class="picon">📦</div><div class="ptext">Inventario & Activos<span class="pwhy">Colegio + Mangayacu con depreciaciones</span><span class="pdep">↳ necesita: Contabilidad</span></div></div>
+        <div class="pitem"><div class="picon">🛒</div><div class="ptext">Compras & Proveedores<span class="pwhy">Órdenes formales y pagos</span><span class="pdep">↳ necesita: Inventario + CxP</span></div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Timeline strip -->
+  <div style="margin-top:36px;padding:20px;border:1px solid var(--border);border-radius:14px;max-width:1100px;margin-left:auto;margin-right:auto">
+    <div style="font-size:11px;font-weight:700;color:#38bdf8;margin-bottom:14px;letter-spacing:2px">📅 LÍNEA DE TIEMPO RECOMENDADA</div>
+    <div style="overflow-x:auto;padding-bottom:4px">
+      <div style="display:flex;min-width:max-content;gap:0">
+        <div style="text-align:center;padding:10px 14px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);border-radius:8px 0 0 8px;min-width:100px"><div style="font-size:9px;color:#22c55e;font-family:'JetBrains Mono',monospace">FASE 0</div><div style="font-size:11px;font-weight:600;margin-top:3px">Hoy ✓</div><div style="font-size:9px;color:var(--muted);margin-top:2px">Base lista</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#22c55e,#fb923c)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(251,146,60,.1);border:1px solid rgba(251,146,60,.3);border-top:1px solid rgba(251,146,60,.3);border-bottom:1px solid rgba(251,146,60,.3);min-width:100px"><div style="font-size:9px;color:#fb923c;font-family:'JetBrains Mono',monospace">FASE 1</div><div style="font-size:11px;font-weight:600;margin-top:3px">⚡ Urgente</div><div style="font-size:9px;color:var(--muted);margin-top:2px">Mangayacu core</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#fb923c,#fb923c)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(251,146,60,.07);border:1px solid rgba(251,146,60,.2);border-top:1px solid rgba(251,146,60,.2);border-bottom:1px solid rgba(251,146,60,.2);min-width:100px"><div style="font-size:9px;color:#fb923c;font-family:'JetBrains Mono',monospace">FASE 2</div><div style="font-size:11px;font-weight:600;margin-top:3px">Restaurante</div><div style="font-size:9px;color:var(--muted);margin-top:2px">POS · NFC</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#fb923c,#a78bfa)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.3);border-top:1px solid rgba(167,139,250,.3);border-bottom:1px solid rgba(167,139,250,.3);min-width:100px"><div style="font-size:9px;color:#a78bfa;font-family:'JetBrains Mono',monospace">FASE 3</div><div style="font-size:11px;font-weight:600;margin-top:3px">Facturación</div><div style="font-size:9px;color:var(--muted);margin-top:2px">SRI integrado</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#a78bfa,#60a5fa)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(96,165,250,.1);border:1px solid rgba(96,165,250,.3);border-top:1px solid rgba(96,165,250,.3);border-bottom:1px solid rgba(96,165,250,.3);min-width:100px"><div style="font-size:9px;color:#60a5fa;font-family:'JetBrains Mono',monospace">FASE 4</div><div style="font-size:11px;font-weight:600;margin-top:3px">Educativo</div><div style="font-size:9px;color:var(--muted);margin-top:2px">Notas · NFC</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#60a5fa,#f472b6)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(244,114,182,.1);border:1px solid rgba(244,114,182,.3);border-top:1px solid rgba(244,114,182,.3);border-bottom:1px solid rgba(244,114,182,.3);min-width:100px"><div style="font-size:9px;color:#f472b6;font-family:'JetBrains Mono',monospace">FASE 5</div><div style="font-size:11px;font-weight:600;margin-top:3px">Pastoral</div><div style="font-size:9px;color:var(--muted);margin-top:2px">Miembros</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#f472b6,#34d399)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);border-top:1px solid rgba(52,211,153,.3);border-bottom:1px solid rgba(52,211,153,.3);min-width:100px"><div style="font-size:9px;color:#34d399;font-family:'JetBrains Mono',monospace">FASE 6</div><div style="font-size:11px;font-weight:600;margin-top:3px">Contabilidad</div><div style="font-size:9px;color:var(--muted);margin-top:2px">SRI · Balances</div></div>
+        <div style="display:flex;align-items:center"><div style="width:16px;height:2px;background:linear-gradient(90deg,#34d399,#facc15)"></div></div>
+        <div style="text-align:center;padding:10px 14px;background:rgba(250,204,21,.1);border:1px solid rgba(250,204,21,.3);border-radius:0 8px 8px 0;min-width:100px"><div style="font-size:9px;color:#facc15;font-family:'JetBrains Mono',monospace">FASE 7</div><div style="font-size:11px;font-weight:600;margin-top:3px">RRHH</div><div style="font-size:9px;color:var(--muted);margin-top:2px">Nómina · Stock</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function switchTab(tab, e) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  e.target.classList.add('active');
+  document.getElementById('view-' + tab).classList.add('active');
+}
+
+const tooltip = document.getElementById('tooltip');
+const connections = {
+  'u-familia':['e-familias','e-pagos','c-notify'],
+  'u-alumno':['e-alumnos','e-nfc','e-notas','m-nfc'],
+  'u-cliente':['m-reservas','c-nfc'],
+  'u-admin':['c-auth','c-multi','cont-general','f-fact'],
+  'u-director':['m-reservas','m-gastos','m-pos'],
+  'u-pastor':['pas-ministerios','m-ministerios'],
+  'u-docente':['e-notas','e-nfc'],
+  'u-contador':['cont-general','cont-sri','f-fact'],
+  'c-auth':['u-familia','u-admin','u-director','u-pastor','u-docente','u-contador'],
+  'c-multi':['e-alumnos','m-reservas','pas-miembros'],
+  'c-notify':['u-familia','u-director','u-pastor','u-alumno'],
+  'c-nfc':['e-nfc','m-nfc','m-pos','u-alumno','u-cliente'],
+  'e-alumnos':['e-familias','e-servicios','e-contratos','e-nfc','e-notas'],
+  'e-familias':['e-alumnos','e-pagos','c-notify'],
+  'e-servicios':['e-pagos','f-fact'],
+  'e-contratos':['e-alumnos'],
+  'e-pagos':['f-fact','cont-general'],
+  'e-docentes':['e-notas','rrhh-nomina'],
+  'e-notas':['rep-pdf','rep-xlsx','rep-kpis'],
+  'e-nfc':['m-nfc','m-pos','e-notas','c-nfc'],
+  'm-reservas':['m-grupos','m-ingresos','f-fact'],
+  'm-grupos':['m-ingresos','m-pos','f-fact'],
+  'm-ingresos':['cont-general','f-cxp','c-notify'],
+  'm-gastos':['cont-general','f-fact'],
+  'm-ministerios':['m-reservas','pas-ministerios'],
+  'm-nfc':['m-pos','c-nfc'],
+  'm-produccion':['m-pos','rrhh-inventario'],
+  'm-pos':['m-ingresos','f-fact','m-nfc'],
+  'm-reporte':['c-notify','out-informe-manga'],
+  'f-fact':['f-cxc','cont-general','out-sri'],
+  'f-cxc':['c-notify','cont-general'],
+  'f-cxp':['rrhh-compras','u-director'],
+  'cont-general':['out-estados','cont-sri','cont-presupuesto'],
+  'cont-sri':['out-sri'],
+  'pas-miembros':['pas-diezmos','pas-ministerios','pas-discipulado'],
+  'pas-diezmos':['cont-general'],
+  'pas-ministerios':['m-ministerios'],
+  'rrhh-asistencia':['rrhh-nomina'],
+  'rrhh-nomina':['cont-general'],
+  'rrhh-inventario':['cont-general','rrhh-compras','m-produccion'],
+  'rrhh-compras':['f-cxp'],
+};
+
+document.querySelectorAll('.mod').forEach(mod => {
+  mod.addEventListener('mouseenter', e => {
+    const { name, desc, feeds } = mod.dataset;
+    if (!name) return;
+    document.getElementById('tt-title').textContent = name;
+    document.getElementById('tt-desc').textContent = desc || '';
+    document.getElementById('tt-feeds').innerHTML = feeds
+      ? feeds.split('·').map(f => `<span>${f.trim()}</span>`).join('') : '';
+    tooltip.classList.add('visible');
+    highlight(mod.dataset.id);
+  });
+  mod.addEventListener('mousemove', e => {
+    let x = e.clientX + 16, y = e.clientY - 10;
+    if (x + 280 > window.innerWidth) x = e.clientX - 296;
+    if (y + 220 > window.innerHeight) y = e.clientY - 200;
+    tooltip.style.left = x + 'px'; tooltip.style.top = y + 'px';
+  });
+  mod.addEventListener('mouseleave', () => { tooltip.classList.remove('visible'); clearHL(); });
+});
+
+function highlight(id) {
+  if (!id) return;
+  const connected = connections[id] || [];
+  document.querySelectorAll('.mod').forEach(m => {
+    m.classList.remove('highlighted','dimmed');
+    if (m.dataset.id === id) m.classList.add('highlighted');
+    else if (connected.includes(m.dataset.id)) m.classList.add('highlighted');
+    else m.classList.add('dimmed');
+  });
+}
+function clearHL() {
+  document.querySelectorAll('.mod').forEach(m => m.classList.remove('highlighted','dimmed'));
+}
+</script>
+</body>
+</html>
